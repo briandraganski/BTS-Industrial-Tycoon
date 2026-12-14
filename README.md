@@ -1,6 +1,12 @@
 # BTS Industrial Tycoon
 
-Private prototype for BeamNG.drive 0.40.6, Industrial Site Freeroam. Build a small freight business with a stock Gavril D15 automatic and $5,000. The mod uses its own account, vehicle storage, HQ and job board. No third-party mods are required.
+**v0.1.0-alpha.1 · Experimental prerelease**
+
+[Download the installable mod ZIP](https://github.com/briandraganski/BTS-Industrial-Tycoon/releases/download/v0.1.0-alpha.1/BTS_IndustrialTycoon.zip) · [Release notes](https://github.com/briandraganski/BTS-Industrial-Tycoon/releases/tag/v0.1.0-alpha.1)
+
+HQ placement was verified in BeamNG.drive 0.40.6. The full playthrough is **untested in-game**. On-foot startup, vehicle retrieval, deliveries, payments and progression have only been tested in simulations. Back up existing Industrial Tycoon settings before trying this build.
+
+This is a single-player mod for Industrial Site Freeroam. Build a small freight business with a stock Gavril D15 automatic and $5,000. The mod uses its own account, vehicle storage, HQ and job board. No third-party mods are required.
 
 ## First drive
 
@@ -36,7 +42,7 @@ node jobs.cjs
 python package.py
 ~~~
 
-The package test loads the built ZIP into a simulated game environment. Test in BeamNG before any public release. The source archive is not installable.
+The package test loads the built ZIP into a simulated game environment. Run an in-game playthrough before promoting a build to stable. The source archive is not installable.
 
 - src/scripts/btsindustrial initializes missing profile files and loads both Lua modules.
 - src/lua/ge/extensions/btsindustrial handles HQ, ownership, garage and spawn restrictions.

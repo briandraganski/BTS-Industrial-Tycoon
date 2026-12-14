@@ -1,0 +1,299 @@
+local M={}
+local homeFile='/settings/btsIndustrialHome.json'
+local home=FS:fileExists(homeFile) and jsonReadFile(homeFile) or nil
+local file='/settings/btsIndustrialGarage.json'
+local out={}
+local function vec(a) return vec3(a.x,a.y,a.z) end
+local bay=home and vec(home.position)
+local function inIndustrial()
+  return (getCurrentLevelIdentifier() or ''):lower()=='industrial' and not (career_career and career_career.isActive())
+end
+local function active() return bay and inIndustrial() end
+local function read()
+  if not FS:fileExists(file) then return {schema=1,cars={}} end
+  local db=jsonReadFile(file)
+  if db and db.schema==1 and type(db.cars)=='table' then return db end
+end
+local function here(v)
+  return v and v:getPosition():distance(bay)<=65
+end
+local function live(i)
+  return out[i] and getObjectByID(out[i])
+end
+local function slot(id)
+  for i,x in pairs(out) do if x==id then return i end end
+end
+local function clearance(skip)
+  for _,v in ipairs(getAllVehiclesByType()) do
+    if v:getID()~=skip and v:getActive() and v:getJBeamFilename()~='unicycle' and v:getPosition():distance(bay)<12 then return false end
+  end
+  return true
+end
+local function save(v,db)
+  local id=v:getID()
+  local data=core_vehicle_manager.getVehicleData(id)
+  if not data or not data.config then return nil end
+  local c=deepcopy(data.config)
+  if c.partsTree then
+    c.parts=core_vehicle_partmgmt.partsTreeToPartsMap(c.partsTree)
+    c.partsTree=nil
+  end
+  if not c.parts or not next(c.parts) then return nil end
+  local i=slot(id) or #db.cars+1
+  local stamp=tostring(os.time())..'-'..tostring(id)..'-'..tostring(i)..'-'..tostring(os.clock())
+  db.cars[i]={model=v:getJBeamFilename(),config=c,stamp=stamp,updated=os.date('%Y-%m-%d %H:%M')}
+  if FS:fileExists(file) then jsonWriteFile('/settings/btsIndustrialGarage_previous.json',jsonReadFile(file),true) end
+  jsonWriteFile(file,db,true)
+  local check=read()
+  local car=check and check.cars[i]
+  if not car or car.stamp~=stamp or not car.config or not car.config.parts or not next(car.config.parts) then return nil end
+  out[i]=id
+  return i
+end
+local permit
+local function owned(i,car)
+  local a=jsonReadFile('/settings/btsIndustrialAccount.json')
+  local starter=a and a.schema==1 and a.starter
+  return car and starter and starter.slot==i and starter.model==car.model
+end
+local function act(cmd,i,db)
+  local v=getPlayerVehicle(0)
+  if cmd=='status' then return end
+  if tycoonjobs_main and tycoonjobs_main.busy() and cmd~='gps' then
+    return 'Finish or cancel your delivery first.'
+  end
+  if cmd=='gps' then core_groundMarkers.setPath({bay}) return 'Route set to Industrial HQ.' end
+  if cmd=='travel' then
+    if not v or v:getID()~=i then return 'Reopen Pause to update your vehicle.' end
+    if v:getVelocity():length()>0.3 then return 'Stop before traveling.' end
+    local walking=gameplay_walk.isWalking()
+    local target=walking and (bay+vec3(8,0,0)) or bay
+    if v:getPosition():distance(target)<3 then return 'Already at Industrial HQ.' end
+    if not walking then
+      for other in pairs(core_trailerRespawn.getVehicleTrain(i)) do
+        if other~=i then return 'Detach the trailer first.' end
+      end
+      if not clearance(i) then return 'Spawn bay occupied. Clear the bay first.' end
+    end
+    spawn.safeTeleport(v,target,quatFromDir(vec(home.forward),vec(home.up)),false,nil,false,false,false)
+    return 'Industrial HQ travel requested. Resume to continue.'
+  end
+  if not here(v) then return 'Return to Industrial HQ first.' end
+  if v:getVelocity():length()>0.3 then return 'Stop first.' end
+  local walking=gameplay_walk.isWalking()
+  if cmd=='spawn' then
+    local car=db.cars[i]
+    if not car then return 'No vehicle in that slot.' end
+    if not owned(i,car) then return 'Only owned vehicles can be spawned.' end
+    if live(i) then return 'Already out. Store it before spawning again.' end
+    if not clearance() then return 'Move vehicles at least 12 m from the bay or store them.' end
+    if walking and v:getPosition():distance(bay)<7 then return 'Walk at least 7 m away from the bay first.' end
+    permit={config=deepcopy(car.config),pos=bay+vec3(0,0,0.2),
+      rot=quatFromDir(vec(home.forward),vec(home.up)),autoEnterVehicle=true,cling=true}
+    local ok,spawned=pcall(core_vehicles.spawnNewVehicle,car.model,permit)
+    permit=nil
+    if not ok then error(spawned) end
+    if not spawned then return 'Spawn failed. Your build is still saved.' end
+    out[i]=spawned:getID()
+    return 'Spawned at Industrial HQ.'
+  end
+  if walking then return 'Enter a vehicle first.' end
+  local id=v:getID()
+  if i~=id then return 'Vehicle changed. Reopen the computer.' end
+  for other in pairs(core_trailerRespawn.getVehicleTrain(id)) do
+    if other~=id then return 'Detach the trailer first.' end
+  end
+  local n=slot(id)
+  if not n or not owned(n,db.cars[n]) or db.cars[n].model~=v:getJBeamFilename() then return 'Use the vehicle retrieved from Industrial HQ.' end
+  if cmd=='repair' then
+    v:requestReset()
+    v:resetBrokenFlexMesh()
+    return 'Full reset requested. Resume to apply.'
+  elseif cmd=='bay' then
+    if not clearance(id) then return 'Spawn bay occupied.' end
+    spawn.safeTeleport(v,bay,quatFromDir(vec(home.forward),vec(home.up)),nil,nil,nil,false,true)
+    return 'Returned to the bay and reset.'
+  elseif cmd=='save' or cmd=='store' then
+    local n=save(v,db)
+    if not n then return 'Save verification failed. Vehicle kept in the world.' end
+    if cmd=='save' then return 'Saved build in slot '..n..'.' end
+    local ok=gameplay_walk.setWalkingMode(true)
+    if not ok or not gameplay_walk.isWalking() or getPlayerVehicle(0)==v then return 'Build saved. Could not exit, so the vehicle remains outside.' end
+    out[n]=nil
+    v:delete()
+    return 'Stored in slot '..n..'. Walk 7 m clear to spawn.'
+  end
+end
+local function setup(cmd,i)
+  local v=getPlayerVehicle(0)
+  local a=jsonReadFile('/settings/btsIndustrialAccount.json')
+  if cmd=='check' then return {setup=true,player=v and v:getID(),balanceCents=a and a.balanceCents} end
+  if cmd~='locate' then return {message='Choose your HQ location first.'} end
+  if FS:fileExists(homeFile) then return {message='HQ file already exists. No changes made.'} end
+  if not v or v:getID()~=i or gameplay_walk.isWalking() then return {message='Park a vehicle here and reopen Pause.'} end
+  if v:getVelocity():length()>0.25 then return {message='Stop first.'} end
+  for id in pairs(core_trailerRespawn.getVehicleTrain(i)) do
+    if id~=i then return {message='Detach trailers first.'} end
+  end
+  local db=read()
+  if not db or not owned(1,db.cars[1]) then return {message='Starter truck unavailable. HQ unchanged.'} end
+  local function xyz(d) return {x=d.x,y=d.y,z=d.z} end
+  local f=v:getDirectionVector()
+  local up=v:getDirectionVectorUp()
+  if up.z<0.95 or math.abs(f.z)>0.12 then return {message='Choose flatter ground.'} end
+  local h={schema=1,level='industrial',position=xyz(v:getPosition()),forward=xyz(f),up=xyz(up),
+    label='Industrial HQ',recorded=os.date('%Y-%m-%d %H:%M:%S')}
+  jsonWriteFile(homeFile,h,true)
+  local check=jsonReadFile(homeFile)
+  if not check or not check.position or check.recorded~=h.recorded then return {message='Location save failed.'} end
+  home=check
+  bay=vec(home.position)
+  if gameplay_rawPois then gameplay_rawPois.clear() end
+  return {saved=true,message='HQ saved. Reload Industrial to start on foot.'}
+end
+function M.ownsCurrent(v)
+  if not active() or not v then return false end
+  local i=slot(v:getID())
+  if not i then return false end
+  local db=read()
+  return db and owned(i,db.cars[i]) and db.cars[i].model==v:getJBeamFilename()
+end
+function M.enabled() return active() end
+local function menu(cmd,i)
+  if not inIndustrial() then return false end
+  if not bay then return setup(cmd,i) end
+  if cmd=='locate' then return {message='HQ already saved.'} end
+  if cmd=='check' then
+    local a=jsonReadFile('/settings/btsIndustrialAccount.json')
+    local player=getPlayerVehicle(0)
+    return {balanceCents=a and a.schema==1 and a.balanceCents or nil,player=player and player:getID()}
+  end
+  local db=read()
+  if not db then return {message='Garage data unreadable. No changes made.'} end
+  local message=act(cmd,i,db)
+  local v=getPlayerVehicle(0)
+  local account=jsonReadFile('/settings/btsIndustrialAccount.json')
+  local res={message=message,near=here(v),distance=v and math.floor(v:getPosition():distance(bay)),cars={}}
+  if account and account.schema==1 and type(account.balanceCents)=='number' then
+    res.balanceCents=account.balanceCents
+    res.starter=account.starter
+  end
+  if v and not gameplay_walk.isWalking() then res.model=v:getJBeamFilename() res.id=v:getID() res.managed=slot(res.id)~=nil end
+  for n,car in ipairs((read() or db).cars) do
+    if owned(n,car) then res.cars[#res.cars+1]={slot=n,model=car.model,updated=car.updated,away=live(n)~=nil} end
+  end
+  return res
+end
+function M.menu(cmd,i)
+  local ok,data=pcall(menu,cmd,i)
+  if ok then return data end
+  log('E','BTSIndustrial',tostring(data))
+  return {message='Garage action failed. Check BeamNG log.'}
+end
+function M.onGetRawPoiListForLevel(level,elements)
+  if not active() or level:lower()~='industrial' then return end
+  local img='/levels/Industrial/Industrial_preview.jpg'
+  elements[#elements+1]={id='btsIndustrialHQ',data={type='garage'},markerInfo={bigmapMarker={
+    name='Industrial HQ - Home Garage',pos=bay,icon='poi_garage_2_round',cluster=false,
+    description='Stop within 65 m. Open Pause > Industrial HQ Computer.',thumbnail=img,previews={img}}}}
+end
+function M.onVehicleDestroyed(id) local i=slot(id) if i then out[i]=nil end end
+-- Limit player spawning only in this Industrial freeroam session.
+local starting,armed,filters=false,false,false
+local patches={}
+local function stopGuards()
+  for _,p in ipairs(patches) do
+    if p.owner[p.key]==p.fn then p.owner[p.key]=p.old end
+  end
+  patches={}
+  if filters and core_input_actionFilter then
+    core_input_actionFilter.addAction(0,'btsIndustrialOwnedOnly',false)
+  end
+  filters=false
+end
+local function restricted()
+  return active() and freeroam_freeroam and freeroam_freeroam.state and freeroam_freeroam.state.freeroamActive
+    and not (gameplay_missions_missionManager and gameplay_missions_missionManager.getForegroundMissionId())
+    and not (core_multiseat and core_multiseat.isMultiseatActive())
+end
+local function guard(owner,key,allowed)
+  if not owner or type(owner[key])~='function' then return end
+  for _,p in ipairs(patches) do if p.owner==owner and p.key==key then return end end
+  local old=owner[key]
+  local function fn(...)
+    if not restricted() or (allowed and allowed(...)) then return old(...) end
+    ui_message('Industrial: use Industrial HQ Computer to retrieve your owned truck.',5,'btsindustrial')
+    return false
+  end
+  patches[#patches+1]={owner=owner,key=key,old=old,fn=fn}
+  owner[key]=fn
+end
+local function installGuards()
+  if not filters and core_input_actionFilter then
+    core_input_actionFilter.setGroup('btsIndustrialOwnedOnly',{'vehicle_selector'})
+    core_input_actionFilter.addAction(0,'btsIndustrialOwnedOnly',true)
+    filters=true
+  end
+  guard(core_vehicles,'openSelectorUI')
+  guard(core_vehicles,'openSelectorUI_legcay')
+  guard(core_vehicles,'cloneCurrent')
+  guard(core_vehicles,'spawnDefault')
+  guard(core_vehicles,'spawnNewVehicle',function(model,opt)
+    return model=='unicycle' or (permit and opt==permit) or (type(opt)=='table' and opt.autoEnterVehicle==false)
+  end)
+  guard(core_vehicles,'replaceVehicle',function(model,opt,other)
+    return model=='unicycle' or (other and other~=getPlayerVehicle(0) and type(opt)=='table' and opt.autoEnterVehicle==false)
+  end)
+  guard(ui_vehicleSelector_general,'openFromPause')
+  guard(ui_vehicleSelector_general,'openVehicleSelectorForFreeroamModal')
+end
+local function cleanup()
+  if armed and spawn then spawn.preventPlayerSpawning=nil end
+  starting,armed=false,false
+  stopGuards()
+  out={}
+end
+function M.onClientPreStartMission(path)
+  local level=(path or ''):lower():gsub('\\','/')
+  if not bay or not level:find('levels/industrial/',1,true) then return end
+  if not (freeroam_freeroam and freeroam_freeroam.state and freeroam_freeroam.state.freeroamActive) then return end
+  if (career_career and career_career.isActive()) or spawn.preventPlayerSpawning then return end
+  if core_multiseat and core_multiseat.isMultiseatActive() then return end
+  starting,armed=true,true
+  spawn.preventPlayerSpawning=true
+end
+local function arrive()
+  if not starting or not restricted() or not gameplay_walk then return end
+  local dest=bay+vec3(8,0,0)
+  if not gameplay_walk.isWalking() then
+    gameplay_walk.setWalkingMode(true,dest,nil,true,0)
+  end
+  if gameplay_walk.isWalking() then
+    starting=false
+    log('I','BTSIndustrial','Industrial HQ on foot: '..tostring(getPlayerVehicle(0):getPosition()))
+  end
+end
+function M.onPlayerCameraReady()
+  armed=false
+  arrive()
+end
+function M.onClientPostStartMission()
+  arrive()
+  if restricted() then installGuards() end
+end
+function M.onWorldReadyState(state)
+  if state==2 then arrive() end
+end
+local interval=0
+function M.onUpdate(dt)
+  interval=interval+dt
+  if interval<0.5 then return end
+  interval=0
+  if restricted() and not starting then installGuards()
+  elseif filters then stopGuards() end
+end
+M.onClientEndMission=cleanup
+local function clear() if gameplay_rawPois then gameplay_rawPois.clear() end end
+function M.onExtensionLoaded() log('I','BTSIndustrial','Garage ready '..tostring(bay)) clear() end
+function M.onExtensionUnloaded() cleanup() clear() end
+return M

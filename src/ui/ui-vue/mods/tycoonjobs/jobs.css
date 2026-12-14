@@ -1,0 +1,12 @@
+#tycoonjobs{font:500 clamp(15px,1.1vw,32px)/1.45 system-ui;color:#f4f8fa}
+#tycoonjobs button{font:inherit;color:inherit;background:#334858;padding:.55em .9em;border:1px solid #ffffff30;border-radius:.35em;cursor:pointer;margin:.15em}
+#tycoonjobs>button{position:fixed;right:calc(2vw + 18.5em);bottom:10vh;z-index:1100;background:#11232ef5;border-left:.25em solid #ffb54a;font-weight:650}
+#tycoonjobs section{position:fixed;inset:0;background:#061722bf;display:grid;place-items:center;z-index:1350}
+#tycoonjobs article{background:#142632;padding:1.55em;width:min(39em,86vw);max-height:82vh;overflow:auto;border-radius:.75em;box-shadow:0 1em 4em #0008}
+#tycoonjobs h2{margin:.15em 0 .5em;font-size:1.9em}
+#tycoonjobs small,#tycoonjobs b{font-weight:700;color:#ffd187}
+#tycoonjobs strong{color:#ffbd85}
+#tycoonjobs .exit{float:right}
+#tycoonjobs .offer{display:flex;width:100%;justify-content:space-between;gap:1em;text-align:left;margin:.45em 0}
+#tycoonjobs p{color:#c3d4dd}
+#tycoonjobs button:hover{background:#835219;border-color:#ffd187}

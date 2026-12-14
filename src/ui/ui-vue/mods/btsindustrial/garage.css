@@ -1,0 +1,15 @@
+#tycoonhq{font:500 clamp(15px,1.1vw,32px)/1.45 system-ui;color:#f4f8fa}
+#tycoonhq button{font:inherit;color:inherit;background:#334858;padding:.55em .9em;border:1px solid #ffffff30;border-radius:.35em;cursor:pointer;margin:.15em}
+#tycoonhq>aside{padding:.8em;width:16em;border-radius:.45em;position:fixed;right:2vw;bottom:10vh;z-index:1100;background:#11232ef5;border-left:.25em solid #ffa15a;font-weight:650}
+#tycoonhq section{position:fixed;inset:0;background:#061722bf;display:grid;place-items:center;z-index:1300}
+#tycoonhq article{background:#142632;padding:1.55em;width:min(39em,86vw);max-height:82vh;overflow:auto;border-radius:.75em;box-shadow:0 1em 4em #0008}
+#tycoonhq h2{margin:.15em 0 .5em;font-size:1.9em}
+#tycoonhq small,#tycoonhq strong{font-weight:700;color:#ffb477;letter-spacing:.05em}
+#tycoonhq .exit{float:right}
+#tycoonhq article div{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #ffffff26;padding:.5em 0}
+#tycoonhq p{color:#c3d4dd}
+#tycoonhq button:hover{background:#9b450c;border-color:#ffaf69}
+
+#tycoonhq aside b{display:block;font-size:1.55em;margin:.05em 0 .4em}
+#tycoonhq aside button{width:100%;margin:.12em 0;text-align:left}
+#tycoonhq aside output:not(:empty){display:block;margin-top:.5em;font-size:.9em;color:#ffe0be}

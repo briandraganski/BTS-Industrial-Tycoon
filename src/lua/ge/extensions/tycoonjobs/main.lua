@@ -1,5 +1,5 @@
 local M={}
-local account='/settings/btsIndustrialAccount.json'
+local function profile(kind) return btsindustrial_garage.profilePath(kind) end
 local destinations={
   {'industrial2','Factory','Parts order','Machine components'},
   {'port','Port','Customs papers','Crated tools'},
@@ -17,7 +17,7 @@ local function active()
     and not (gameplay_missions_missionManager and gameplay_missions_missionManager.getForegroundMissionId())
 end
 local function read()
-  local a=jsonReadFile(account)
+  local a=jsonReadFile(profile('Account'))
   if a and a.schema==1 and type(a.ledger)=='table' and type(a.balanceCents)=='number'
     and type(a.xp)=='number' and type(a.deliveries)=='number' then return a end
 end
@@ -27,7 +27,7 @@ local function level(xp)
 end
 local function sites()
   if #stops>0 then return stops end
-  local h=jsonReadFile('/settings/btsIndustrialHome.json')
+  local h=jsonReadFile(profile('Home'))
   if not h or not h.position then return stops end
   local p=h.position
   stops[1]={name='Industrial HQ',p=vec3(p.x,p.y,p.z),goods={'Office supplies','Warehouse stock'}}
@@ -75,6 +75,7 @@ local function pay()
   a.xp=a.xp+job.xp
   a.deliveries=a.deliveries+1
   a.ledger[#a.ledger+1]={job=job.uid,label=job.cargo..' to '..job.to,amountCents=job.pay*100,xp=job.xp}
+  local account=profile('Account')
   local tmp=account..'.tmp'
   if not jsonWriteFile(tmp,a,true) then return false end
   local check=jsonReadFile(tmp)

@@ -22,9 +22,8 @@ function send(action,id=0){
     pending=false
     if(!d){clear();return}
     const funds=Number.isFinite(d.balanceCents)?(d.balanceCents/100).toLocaleString('en-US',{style:'currency',currency:'USD'}):'Unavailable'
-    if(action==='travel'||action==='locate'){
+    if(action==='travel'){
       notice.textContent=d.message||'Travel unavailable.'
-      if(d.saved)notice.parentNode.querySelector('button').remove()
       return
     }
     if(action==='check'){
@@ -36,14 +35,6 @@ function send(action,id=0){
       const dock=add(root,'aside','')
       add(dock,'small','INDUSTRIAL TYCOON ACCOUNT')
       balance=add(dock,'b',funds)
-      if(d.setup){
-        notice=add(dock,'output','Park on flat ground facing your preferred spawn direction. Leave 8 m clear to the east.')
-        const set=add(dock,'button','Set HQ Here',()=>{
-          set.textContent='Confirm this location'
-          set.onclick=()=>send('locate',d.player||0)
-        })
-        return
-      }
       add(dock,'button','Quick Travel to Industrial HQ',()=>send('travel',d.player||0))
       add(dock,'button','Industrial HQ Computer  >',()=>send('status'))
       notice=add(dock,'output','')

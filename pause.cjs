@@ -18,15 +18,6 @@ find('Industrial HQ Computer  >').onclick();assert(find('Home garage'))
 route.name='play';tick();assert(!body.children.length)
 console.log('PASS pause display, travel click, garage, cleanup')
 
-route.name='pause'
-context.window.bngApi.engineLua=(s,cb)=>{key=s;cb({setup:true,player:42,balanceCents:500000,message:'saved',saved:s.includes('locate')})}
-tick()
-assert(!find('Quick Travel to Industrial HQ'))
-find('Set HQ Here').onclick()
-assert(!key.includes('locate'))
-find('Confirm this location').onclick()
-assert(key.includes("'locate',42")&&find('saved')&&!find('Confirm this location'))
-console.log('PASS HQ selection and confirmation')
 
 route.name='play';tick();route.name='pause'
 let offer, cash=500000

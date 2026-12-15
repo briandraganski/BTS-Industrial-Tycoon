@@ -4,7 +4,7 @@ from lupa.luajit21 import LuaRuntime
 base=Path(__file__).parent
 src=base/'src'
 out=base/'BTS_IndustrialTycoon.zip'
-allow=['scripts/btsindustrial/modScript.lua','lua/ge/extensions/btsindustrial/garage.lua','lua/ge/extensions/tycoonjobs/main.lua','ui/ui-vue/mods/btsindustrial/index.js','ui/ui-vue/mods/btsindustrial/garage.css','ui/ui-vue/mods/tycoonjobs/index.js','ui/ui-vue/mods/tycoonjobs/jobs.css']
+allow=['scripts/btsindustrial/modScript.lua','lua/ge/extensions/btsindustrial/garage.lua','lua/ge/extensions/tycoonjobs/main.lua','ui/ui-vue/mods/btsindustrial/index.js','ui/ui-vue/mods/btsindustrial/garage.css','ui/ui-vue/mods/tycoonjobs/index.js','ui/ui-vue/mods/tycoonjobs/jobs.css','ui/ui-vue/mods/tycoonlauncher/index.js','ui/ui-vue/mods/tycoonlauncher/launcher.css']
 with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
  for f in allow:z.write(src/f,f)
 with zipfile.ZipFile(out) as z:
@@ -57,12 +57,43 @@ with zipfile.ZipFile(out) as z:
  start=z.read(allow[0]).decode()
  r.execute(start)
  r.execute("""
+ spawn={}
+ freeroam_freeroam={state={freeroamActive=true},startFreeroamByName=function(name)return name=='industrial' end}
+ function launchCompany(cmd,i)
+   local g=btsindustrial_garage
+   assert(g.launcher(cmd or 'continue',i or 1).started)
+   assert(not g.launcher('continue',1).started)
+   g.onClientPreStartMission('/levels/industrial/main.level.json')
+   spawn.preventPlayerSpawning=nil
+ end
+ local g=btsindustrial_garage
+ g.onClientPreStartMission('/levels/industrial/main.level.json')
+ assert(not g.menu('check') and not tycoonjobs_main.menu('check') and g.launcher('list').free==1)
+ launchCompany('new',1)
+ """)
+ r.execute("""
  account='/settings/btsIndustrialAccount.json'
- assert(btsindustrial_garage.menu('check').setup)
- assert(not tycoonjobs_main.menu('check'))
+ local g=btsindustrial_garage
+ local h=files[g.profilePath('Home')]
+ assert(h.startInTruck and math.abs(h.position.y-172.82614)<0.001 and h.forward.x<-.99)
+ assert(g.enabled() and tycoonjobs_main.menu('check'))
+ local originalSpawn=core_vehicles.spawnNewVehicle
+ local count=0
+ core_vehicles.spawnNewVehicle=function(model,opt)
+   assert(opt.autoEnterVehicle and math.abs(opt.pos.x-21.58394)<0.001)
+   count=count+1
+   return originalSpawn(model,opt)
+ end
+ g.onPlayerCameraReady()
+ g.onWorldReadyState(2)
+ assert(count==1 and not walking and g.ownsCurrent(player))
+ core_vehicles.spawnNewVehicle=originalSpawn
+ walking=true
+ print('PASS direct first launch in owned D15 at default HQ')
  files['/settings/btsIndustrialHome.json']={position=vec3(0,0,0),forward=vec3(0,1,0),up=vec3(0,0,1)}
  """)
  r.execute(start)
+ r.execute("launchCompany()")
  r.execute("""
  local g=btsindustrial_garage
  local m=tycoonjobs_main
@@ -101,6 +132,7 @@ with zipfile.ZipFile(out) as z:
  assert(not m.menu('check') and not g.menu('check'))
  """)
  r.execute(start)
+ r.execute("mapName='industrial' launchCompany()")
  r.execute("assert(files[account].xp==45 and #files[account].ledger==5)")
  print('PASS packaged startup, HQ, D15, map pins, cancellation, progression, payment retry, reload and map isolation')
 
@@ -120,6 +152,7 @@ with zipfile.ZipFile(out) as z:
  files[account].testStart=start
  """)
  r.execute(start)
+ r.execute("launchCompany()")
  r.execute("""
  local g=btsindustrial_garage
  local f=g.menu
@@ -141,6 +174,7 @@ with zipfile.ZipFile(out) as z:
  walking=false
  """)
  r.execute(start)
+ r.execute("launchCompany()")
  r.execute("""
  local f=btsindustrial_garage.menu
  assert(files[account].fleet.slot2.config.parts.engine=='test')
@@ -151,3 +185,27 @@ with zipfile.ZipFile(out) as z:
  assert(f('spawn',2).message:find('owned'))
  """)
  print('PASS dealership transactions, save failure, reload, stored build, resale and duplicate guards')
+
+ r.execute("""
+ local g=btsindustrial_garage
+ g.onClientEndMission()
+ local data=g.launcher('list')
+ assert(data.free==2 and data.companies[1].deliveries==4)
+ assert(g.launcher('new',1).error)
+ local original=files[account].balanceCents
+ launchCompany('new',2)
+ assert(g.enabled() and g.menu('check').balanceCents==500000)
+ assert(g.profilePath('Account')~=account)
+ local second=g.profilePath('Account')
+ files[g.profilePath('Home')]=copy(files['/settings/btsIndustrialHome.json'])
+ g.onClientEndMission()
+ launchCompany('continue',2)
+ assert(g.menu('buy',2).balanceCents==50000)
+ assert(tycoonjobs_main.menu('open').cash==50000 and files[account].balanceCents==original)
+ assert(files[second].fleet.slot2)
+ g.onClientEndMission()
+ assert(g.launcher('list').free==3)
+ launchCompany()
+ assert(g.menu('check').balanceCents==original)
+ print('PASS isolated companies, protected saves, freight and garage accounts')
+ """)

@@ -16,7 +16,7 @@ function quatFromDir(d,u) assert(d.y<-.99) return 1 end
 function deepcopy(d) if type(d)~='table' then return d end local t={} for k,v in pairs(d) do t[k]=deepcopy(v) end return t end
 function jsonReadFile(f) if f:find('Account') then return deepcopy(account) end if f:find('Home') then return homeData end return deepcopy(db) end
 FS={fileExists=function(_,f) if f:find('Home') then return homeData~=nil end return db~=nil end}
-function jsonWriteFile(f,d) if f:find('Home') then homeData=deepcopy(d) elseif not fail and not f:find('previous') then db=deepcopy(d) end end
+function jsonWriteFile(f,d) if f:find('Home') then homeData=deepcopy(d) return true elseif not fail and not f:find('previous') then db=deepcopy(d) end end
 function getCurrentLevelIdentifier() return 'industrial' end
 function log(a,b,c) if a=='E' then error(c) end end
 local function car(id,x)
@@ -37,6 +37,14 @@ core_vehicles={spawnNewVehicle=function(model,o)assert(o.config.parts.a=='b' and
 r.execute("function loadPlayer(s) assert(s.preventPlayerSpawning) s.preventPlayerSpawning=nil end")
 r.globals().m=r.execute((src/'lua/ge/extensions/btsindustrial/garage.lua').read_text())
 r.execute("""
+function launch(mod)
+  freeroam_freeroam={state={freeroamActive=true},startFreeroamByName=function(name)return name=='industrial' end}
+  spawn=spawn or {}
+  assert(mod.launcher('continue',1).started)
+  mod.onClientPreStartMission('/levels/industrial/main.level.json')
+end
+db={schema=1,cars={{model='pickup'}}}
+launch(m)
 local f=m.menu
 local pins={}
 assert(f('check').balanceCents==500000 and f('check').player==1)
@@ -76,6 +84,7 @@ core_vehicles.spawnNewVehicle=function(model,opt)
  return normal(model,opt)
 end
 local industrial='/levels/industrial/main.level.json'
+m.onClientEndMission()
 m.onClientPreStartMission('/levels/utah/main.level.json')
 assert(not spawn.preventPlayerSpawning)
 career_career={isActive=function()return true end}
@@ -88,7 +97,7 @@ gameplay_walk.setWalkingMode=function(on,p,r,force)
  assert(on and force and p.x==homeData.position.x+8)
  current=person return true
 end
-m.onClientPreStartMission(industrial)
+launch(m)
 assert(spawn.preventPlayerSpawning)
 loadPlayer(spawn)
 assert(not spawn.preventPlayerSpawning)
@@ -113,9 +122,13 @@ assert(f('spawn',1).id==3 and f('spawn',1).message:find('Already'))
 assert(f('status').balanceCents==490500 and f('status').starter.model==db.cars[1].model)
 m.onClientEndMission()
 assert(not blocked and core_vehicles.cloneCurrent() and ui_vehicleSelector_general.openFromPause())
-print('PASS normal controls restored')
+m.onClientPreStartMission(industrial)
+m.onClientPostStartMission()
+assert(not f('check') and not m.enabled() and not blocked and not spawn.preventPlayerSpawning)
+assert(core_vehicles.cloneCurrent() and ui_vehicleSelector_general.openFromPause())
+print('PASS normal Industrial Freeroam after Tycoon session')
 account=nil
-assert(f('status').balanceCents==nil)
+assert(not f('status'))
 print('PASS opening balance, starter, changed balance persists, no automatic reset')
 career_career={isActive=function()return true end}
 assert(not f('check'))
@@ -126,35 +139,24 @@ career_career=nil
 homeData=nil
 db.cars[1].model='pickup'
 current=truck
-truck.getDirectionVector=function() return vec3(0,-1,0) end
-truck.getDirectionVectorUp=function() return vec3(0,0,1) end
 account={schema=1,balanceCents=500000,starter={slot=1,model='pickup'}}
 """)
-def load():return r.execute((src/'lua/ge/extensions/btsindustrial/garage.lua').read_text())
-r.globals().fresh=load()
-r.execute("""
-local level='/levels/industrial/main.level.json'
-fresh.onClientPreStartMission(level)
-assert(not spawn.preventPlayerSpawning)
-assert(fresh.menu('check').setup)
-assert(not fresh.menu('locate',2).saved)
-connected=true
-assert(not fresh.menu('locate',1).saved)
-connected=false
-assert(fresh.menu('locate',1).saved and homeData.position.x==1166)
-assert(not fresh.menu('locate',1).saved and not fresh.menu('check').setup)
-fresh.onClientEndMission()
-""")
-r.globals().reloaded=load()
+r.globals().fresh=r.execute((src/'lua/ge/extensions/btsindustrial/garage.lua').read_text())
 r.execute("""
 current=nil
-reloaded.onClientPreStartMission('/levels/industrial/main.level.json')
-assert(spawn.preventPlayerSpawning)
+function quatFromDir(d,u) assert(d.x<-.99 and u.z>.99) return 1 end
+core_vehicles.spawnNewVehicle=function(model,o)
+ assert(o.autoEnterVehicle and model=='pickup' and o.config.parts.a=='b')
+ current=truck
+ return truck
+end
+launch(fresh)
+assert(homeData.startInTruck and spawn.preventPlayerSpawning)
 loadPlayer(spawn)
-reloaded.onPlayerCameraReady()
-assert(current==person and reloaded.menu('status').near)
-reloaded.onClientEndMission()
+fresh.onPlayerCameraReady()
+assert(current==truck and fresh.ownsCurrent(truck))
+fresh.onClientEndMission()
 function getCurrentLevelIdentifier()return 'italy' end
-assert(not reloaded.menu('check'))
-print('PASS first visit, HQ confirmation, reload on foot, Italy isolation')
+assert(not fresh.menu('check'))
+print('PASS missing HQ migration, direct starter and Italy isolation')
 """)

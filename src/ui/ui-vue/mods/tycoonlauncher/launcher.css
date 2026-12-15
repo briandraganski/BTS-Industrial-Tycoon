@@ -1,0 +1,11 @@
+#btsTycoon{font:500 clamp(15px,1.1vw,30px)/1.45 system-ui;color:#f5f8fa;pointer-events:auto}
+#btsTycoon button{font:inherit;font-weight:650;color:inherit;background:#324958;border:1px solid #ffffff26;border-radius:.35em;padding:.62em 1em;margin:.25em .45em .25em 0;cursor:pointer}
+#btsTycoon>button{position:fixed;top:5.5em;left:2vw;z-index:100;background:#112532f5;border-left:.3em solid #ff9042;box-shadow:0 .25em 1em #0005}
+#btsTycoon section{position:fixed;inset:0;display:grid;place-items:center;z-index:1300;background:#061722cf}
+#btsTycoon article{width:min(35em,84vw);max-height:78vh;overflow:auto;background:#142632;border-radius:.75em;padding:1.65em;box-shadow:0 1em 5em #0008}
+#btsTycoon article div{border-top:1px solid #ffffff35;padding:.65em 0}
+#btsTycoon small,#btsTycoon strong{color:#ffb477;font-weight:700;letter-spacing:.06em}
+#btsTycoon h1{font-size:2em;margin:.12em 0 .5em}
+#btsTycoon p{margin:.35em 0 .65em;color:#c3d4dd}
+#btsTycoon .primary{background:#ac4c0b}
+#btsTycoon button:hover,#btsTycoon button:focus-visible{background:#c65910;border-color:#ffb477}

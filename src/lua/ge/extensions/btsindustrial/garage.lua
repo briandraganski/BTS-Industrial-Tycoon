@@ -1,12 +1,19 @@
 local M={}
-local homeFile='/settings/btsIndustrialHome.json'
-local home=FS:fileExists(homeFile) and jsonReadFile(homeFile) or nil
-local file='/settings/btsIndustrialGarage.json'
+local session,pending=false,false
+local launchWait=0
+local homeFile,accountFile,file,home,bay
+local function path(slot,kind)
+  return '/settings/btsIndustrial'..(slot==1 and '' or tostring(slot))..kind..'.json'
+end
+function M.profilePath(kind)
+  if kind=='Home' then return homeFile end
+  if kind=='Account' then return accountFile end
+end
 local out={}
 local function vec(a) return vec3(a.x,a.y,a.z) end
-local bay=home and vec(home.position)
+
 local function inIndustrial()
-  return (getCurrentLevelIdentifier() or ''):lower()=='industrial' and not (career_career and career_career.isActive())
+  return session and (getCurrentLevelIdentifier() or ''):lower()=='industrial' and not (career_career and career_career.isActive())
 end
 local function active() return bay and inIndustrial() end
 local function read()
@@ -29,7 +36,7 @@ local function clearance(skip)
   end
   return true
 end
-local accountFile='/settings/btsIndustrialAccount.json'
+
 -- Slots are permanent IDs. Never renumber them when changing the catalog.
 local stock={
   {slot=2,name='D15 4WD',model='pickup',pc='d15_4wd_A',price=450000},
@@ -108,7 +115,7 @@ local function save(v,db)
     return commit(a) and i or nil
   end
   db.cars[i]=build
-  if FS:fileExists(file) then jsonWriteFile('/settings/btsIndustrialGarage_previous.json',jsonReadFile(file),true) end
+  if FS:fileExists(file) then jsonWriteFile((file:gsub('%.json$','_previous.json')),jsonReadFile(file),true) end
   jsonWriteFile(file,db,true)
   local check=read()
   local car=check and check.cars[i]
@@ -128,6 +135,16 @@ local function owned(i,db,a)
     local item=stock[i-1]
     if car and item and item.slot==i and car.model==item.model then return car end
   end
+end
+local function deploy(i,car)
+  permit={config=deepcopy(car.config),pos=bay+vec3(0,0,0.2),
+    rot=quatFromDir(vec(home.forward),vec(home.up)),autoEnterVehicle=true,cling=true}
+  local ok,spawned=pcall(core_vehicles.spawnNewVehicle,car.model,permit)
+  permit=nil
+  if not ok then log('E','BTSIndustrial',tostring(spawned)) return false end
+  if not spawned then return false end
+  out[i]=spawned:getID()
+  return true
 end
 local function act(cmd,i,db)
   local v=getPlayerVehicle(0)
@@ -161,13 +178,7 @@ local function act(cmd,i,db)
     if live(i) then return 'Already out. Store it before spawning again.' end
     if not clearance() then return 'Move vehicles at least 12 m from the bay or store them.' end
     if walking and v:getPosition():distance(bay)<7 then return 'Walk at least 7 m away from the bay first.' end
-    permit={config=deepcopy(car.config),pos=bay+vec3(0,0,0.2),
-      rot=quatFromDir(vec(home.forward),vec(home.up)),autoEnterVehicle=true,cling=true}
-    local ok,spawned=pcall(core_vehicles.spawnNewVehicle,car.model,permit)
-    permit=nil
-    if not ok then error(spawned) end
-    if not spawned then return 'Spawn failed. Your build is still saved.' end
-    out[i]=spawned:getID()
+    if not deploy(i,car) then return 'Spawn failed. Your build is still saved.' end
     return 'Spawned at Industrial HQ.'
   end
   if walking then return 'Enter a vehicle first.' end
@@ -198,33 +209,6 @@ local function act(cmd,i,db)
     return 'Stored in slot '..n..'. Walk 7 m clear to spawn.'
   end
 end
-local function setup(cmd,i)
-  local v=getPlayerVehicle(0)
-  local a=jsonReadFile('/settings/btsIndustrialAccount.json')
-  if cmd=='check' then return {setup=true,player=v and v:getID(),balanceCents=a and a.balanceCents} end
-  if cmd~='locate' then return {message='Choose your HQ location first.'} end
-  if FS:fileExists(homeFile) then return {message='HQ file already exists. No changes made.'} end
-  if not v or v:getID()~=i or gameplay_walk.isWalking() then return {message='Park a vehicle here and reopen Pause.'} end
-  if v:getVelocity():length()>0.25 then return {message='Stop first.'} end
-  for id in pairs(core_trailerRespawn.getVehicleTrain(i)) do
-    if id~=i then return {message='Detach trailers first.'} end
-  end
-  local db=read()
-  if not db or not owned(1,db) then return {message='Starter truck unavailable. HQ unchanged.'} end
-  local function xyz(d) return {x=d.x,y=d.y,z=d.z} end
-  local f=v:getDirectionVector()
-  local up=v:getDirectionVectorUp()
-  if up.z<0.95 or math.abs(f.z)>0.12 then return {message='Choose flatter ground.'} end
-  local h={schema=1,level='industrial',position=xyz(v:getPosition()),forward=xyz(f),up=xyz(up),
-    label='Industrial HQ',recorded=os.date('%Y-%m-%d %H:%M:%S')}
-  jsonWriteFile(homeFile,h,true)
-  local check=jsonReadFile(homeFile)
-  if not check or not check.position or check.recorded~=h.recorded then return {message='Location save failed.'} end
-  home=check
-  bay=vec(home.position)
-  if gameplay_rawPois then gameplay_rawPois.clear() end
-  return {saved=true,message='HQ saved. Reload Industrial to start on foot.'}
-end
 function M.ownsCurrent(v)
   if not active() or not v then return false end
   local i=slot(v:getID())
@@ -236,10 +220,8 @@ end
 function M.enabled() return active() end
 local function menu(cmd,i)
   if not inIndustrial() then return false end
-  if not bay then return setup(cmd,i) end
-  if cmd=='locate' then return {message='HQ already saved.'} end
   if cmd=='check' then
-    local a=jsonReadFile('/settings/btsIndustrialAccount.json')
+    local a=jsonReadFile(accountFile)
     local player=getPlayerVehicle(0)
     return {balanceCents=a and a.schema==1 and a.balanceCents or nil,player=player and player:getID()}
   end
@@ -247,7 +229,7 @@ local function menu(cmd,i)
   if not db then return {message='Garage data unreadable. No changes made.'} end
   local message=act(cmd,i,db)
   local v=getPlayerVehicle(0)
-  local account=jsonReadFile('/settings/btsIndustrialAccount.json')
+  local account=jsonReadFile(accountFile)
   local res={message=message,near=here(v),distance=v and math.floor(v:getPosition():distance(bay)),cars={}}
   if account and account.schema==1 and type(account.balanceCents)=='number' then
     res.balanceCents=account.balanceCents
@@ -333,23 +315,109 @@ local function installGuards()
   guard(ui_vehicleSelector_general,'openFromPause')
   guard(ui_vehicleSelector_general,'openVehicleSelectorForFreeroamModal')
 end
+-- Surveyed Industrial Site bay. Existing custom HQ files take precedence.
+local defaultHome={
+  schema=1,level='industrial',label='Industrial HQ',startInTruck=true,
+  position={x=21.583938598633,y=172.82614135742,z=37.627742767334},
+  forward={x=-0.99990248680115,y=-0.00035662230220623,z=-0.013959233649075},
+  up={x=-0.013956244103611,y=-0.0073368879966438,z=0.99987578392029}
+}
+local function summary(i)
+  local ap,gp,hp=path(i,'Account'),path(i,'Garage'),path(i,'Home')
+  if not FS:fileExists(ap) and not FS:fileExists(gp) and not FS:fileExists(hp) then return end
+  local a=jsonReadFile(ap)
+  local g=jsonReadFile(gp)
+  local h=FS:fileExists(hp) and jsonReadFile(hp)
+  if not a or a.schema~=1 or type(a.balanceCents)~='number' or not a.starter
+    or not g or g.schema~=1 or not g.cars or not g.cars[1] or g.cars[1].model~=a.starter.model
+    or (FS:fileExists(hp) and not (h and h.position and h.forward and h.up)) then
+    return {slot=i,invalid=true}
+  end
+  local cars={'D15 (starter)'}
+  for _,item in ipairs(stock) do
+    if a.fleet and a.fleet['slot'..item.slot] then cars[#cars+1]=item.name end
+  end
+  return {slot=i,balance=a.balanceCents,xp=a.xp or 0,deliveries=a.deliveries or 0,cars=cars,hq=h and true or false}
+end
+function M.launcher(cmd,i)
+  if session or pending or (career_career and career_career.isActive()) then
+    return {error='A session is already starting or active.'}
+  end
+  if cmd=='list' then
+    local data={companies={}}
+    for n=1,3 do
+      local row=summary(n)
+      if row then data.companies[#data.companies+1]=row
+      elseif not data.free then data.free=n end
+    end
+    return data
+  end
+  if (i~=1 and i~=2 and i~=3) or (cmd~='new' and cmd~='continue') then return {error='Invalid selection.'} end
+  local row=summary(i)
+  if cmd=='new' then
+    if row then return {error='Slot occupied. No existing business was changed.'} end
+    local a={schema=1,xp=0,deliveries=0,currency='USD',balanceCents=500000,starter={slot=1,model='pickup'},
+      ledger={{label='Starting funds',amountCents=500000}}}
+    local g={schema=1,cars={{model='pickup',config='vehicles/pickup/d15_A.pc',updated='Starter'}}}
+    if not jsonWriteFile(path(i,'Garage'),g,true) or not jsonWriteFile(path(i,'Account'),a,true) then
+      return {error='Could not save business. Check settings folder.'}
+    end
+    row=summary(i)
+  end
+  if not row or row.invalid then return {error='Business unavailable. Check your save files.'} end
+  homeFile,accountFile,file=path(i,'Home'),path(i,'Account'),path(i,'Garage')
+  if not FS:fileExists(homeFile) and not jsonWriteFile(homeFile,defaultHome,true) then
+    return {error='Could not save the default HQ. Retry with Continue Business.'}
+  end
+  home=jsonReadFile(homeFile)
+  if not home or not home.position or not home.forward or not home.up then
+    return {error='HQ unavailable. Check the business save.'}
+  end
+  bay=vec(home.position)
+  launchWait=0
+  pending=true
+  local ok,started=pcall(function() return freeroam_freeroam.startFreeroamByName('industrial') end)
+  if not ok or not started then
+    pending=false
+    return {error='Industrial Site failed to start. Retry with Continue Business.'}
+  end
+  return {started=true}
+end
 local function cleanup()
+  session=false
   if armed and spawn then spawn.preventPlayerSpawning=nil end
   starting,armed=false,false
   stopGuards()
   out={}
 end
 function M.onClientPreStartMission(path)
+  local requested=pending
+  pending,session=false,false
+  if not requested then return end
   local level=(path or ''):lower():gsub('\\','/')
-  if not bay or not level:find('levels/industrial/',1,true) then return end
+  if not level:find('levels/industrial/',1,true) then return end
   if not (freeroam_freeroam and freeroam_freeroam.state and freeroam_freeroam.state.freeroamActive) then return end
   if (career_career and career_career.isActive()) or spawn.preventPlayerSpawning then return end
   if core_multiseat and core_multiseat.isMultiseatActive() then return end
+  session=true
+  if not bay then return end
   starting,armed=true,true
   spawn.preventPlayerSpawning=true
 end
 local function arrive()
-  if not starting or not restricted() or not gameplay_walk then return end
+  if not starting or not restricted() then return end
+  if home.startInTruck then
+    local db=read()
+    local car=db and owned(1,db)
+    starting=false
+    if car and clearance() and deploy(1,car) then
+      log('I','BTSIndustrial','Started in owned D15 at Industrial HQ')
+      return
+    end
+    starting=true
+    ui_message('HQ spawn unavailable. Retrieve the D15 from the HQ computer.',6,'btsindustrial')
+  end
+  if not gameplay_walk then return end
   local dest=bay+vec3(8,0,0)
   if not gameplay_walk.isWalking() then
     gameplay_walk.setWalkingMode(true,dest,nil,true,0)
@@ -372,6 +440,10 @@ function M.onWorldReadyState(state)
 end
 local interval=0
 function M.onUpdate(dt)
+  if pending then
+    launchWait=launchWait+dt
+    if launchWait>120 then pending=false end
+  end
   interval=interval+dt
   if interval<0.5 then return end
   interval=0
@@ -380,6 +452,6 @@ function M.onUpdate(dt)
 end
 M.onClientEndMission=cleanup
 local function clear() if gameplay_rawPois then gameplay_rawPois.clear() end end
-function M.onExtensionLoaded() log('I','BTSIndustrial','Garage ready '..tostring(bay)) clear() end
-function M.onExtensionUnloaded() cleanup() clear() end
+function M.onExtensionLoaded() log('I','BTSIndustrial','Industrial Tycoon v0.2.0-alpha.1 launcher ready') clear() end
+function M.onExtensionUnloaded() pending=false cleanup() clear() end
 return M

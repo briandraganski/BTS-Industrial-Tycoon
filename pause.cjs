@@ -27,3 +27,18 @@ assert(!key.includes('locate'))
 find('Confirm this location').onclick()
 assert(key.includes("'locate',42")&&find('saved')&&!find('Confirm this location'))
 console.log('PASS HQ selection and confirmation')
+
+route.name='play';tick();route.name='pause'
+let offer, cash=500000
+context.window.bngApi.engineLua=(s,cb)=>{
+ key=s
+ if(s.includes("'buy',2")){offer=315000;cash=50000}
+ if(s.includes("'sell',2")){offer=null;cash=365000}
+ cb({near:true,balanceCents:cash,catalog:[{slot:2,name:'4WD',price:450000,offer}]})
+}
+tick();find('Industrial HQ Computer  >').onclick();find('Dealership').onclick()
+find('Buy').onclick();assert(!offer);find('Confirm buy $4,500').onclick()
+assert(find('$500.00'));find('Sell').onclick();assert(offer)
+find('Confirm sell $3,150').onclick();assert(find('$3,650.00'))
+find('Back to garage').onclick();assert(find('Home garage'))
+console.log('PASS dealership confirmations, balance and navigation')

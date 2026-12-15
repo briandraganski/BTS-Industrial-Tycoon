@@ -134,7 +134,7 @@ function M.menu(cmd,key)
     d.step=string.format('Stop in the orange zone for $%d and %d XP.',job.pay,job.xp)
     d.failed=job.failed
   elseif not owned then
-    d.info='Spawn your D15 at Industrial HQ to begin.'
+    d.info='Spawn an owned vehicle at Industrial HQ to begin.'
   elseif i then
     d.location=stops[i].name
     d.rows=offers(i,a)

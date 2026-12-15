@@ -29,6 +29,62 @@ local function clearance(skip)
   end
   return true
 end
+local accountFile='/settings/btsIndustrialAccount.json'
+-- Slots are permanent IDs. Never renumber them when changing the catalog.
+local stock={
+  {slot=2,name='D15 4WD',model='pickup',pc='d15_4wd_A',price=450000},
+  {slot=3,name='H15 Vanster',model='van',pc='h15_ext_vanster',price=850000},
+  {slot=4,name='MD70 Box Truck',model='md_series',pc='md_70_cargobox_facelift',price=2200000},
+  {slot=5,name='T-Series T82',model='us_semi',pc='t82_base',price=4500000}
+}
+local function commit(a)
+  local tmp=accountFile..'.dealer.tmp'
+  a.dealerRevision=(a.dealerRevision or 0)+1
+  if not jsonWriteFile(tmp,a,true) then return false end
+  local check=jsonReadFile(tmp)
+  if not check or check.dealerRevision~=a.dealerRevision or check.balanceCents~=a.balanceCents
+    or not check.ledger or #check.ledger~=#a.ledger then return false end
+  for _,item in ipairs(stock) do
+    local key='slot'..item.slot
+    local before=a.fleet[key]
+    local after=check.fleet and check.fleet[key]
+    if before then
+      if not after or not after.config or before.model~=after.model or before.paid~=after.paid
+        or before.stamp~=after.stamp then return false end
+    elseif after then return false end
+  end
+  return FS:renameFile(tmp,accountFile)==0
+end
+local function resale(car) return math.floor(car.paid*7/10) end
+local function trade(cmd,i)
+  local a=jsonReadFile(accountFile)
+  local item=type(i)=='number' and stock[i-1]
+  if not item or item.slot~=i then return 'Choose a dealership vehicle.' end
+  if not a or a.schema~=1 or type(a.balanceCents)~='number' or type(a.ledger)~='table' then
+    return 'Account unavailable.'
+  end
+  a.fleet=a.fleet or {}
+  local key='slot'..i
+  local car=a.fleet[key]
+  local amount,label
+  if live(i) then return 'Store this vehicle before trading.' end
+  if cmd=='buy' then
+    if car then return 'Already owned.' end
+    if a.balanceCents<item.price then return 'Insufficient funds.' end
+    local config='vehicles/'..item.model..'/'..item.pc..'.pc'
+    if not FS:fileExists('/'..config) then return 'Stock configuration unavailable.' end
+    a.fleet[key]={model=item.model,config=config,paid=item.price,updated='Stock'}
+    amount,label=-item.price,'Purchased '
+  else
+    if not car or car.model~=item.model then return 'Vehicle unavailable.' end
+    amount,label=resale(car),'Sold '
+    a.fleet[key]=nil
+  end
+  a.balanceCents=a.balanceCents+amount
+  a.ledger[#a.ledger+1]={amountCents=amount,label=label..item.name}
+  if not commit(a) then return 'Transaction failed. Account unchanged.' end
+  return label..item.name..(cmd=='buy' and '. Ready in storage.' or '.')
+end
 local function save(v,db)
   local id=v:getID()
   local data=core_vehicle_manager.getVehicleData(id)
@@ -41,7 +97,17 @@ local function save(v,db)
   if not c.parts or not next(c.parts) then return nil end
   local i=slot(id) or #db.cars+1
   local stamp=tostring(os.time())..'-'..tostring(id)..'-'..tostring(i)..'-'..tostring(os.clock())
-  db.cars[i]={model=v:getJBeamFilename(),config=c,stamp=stamp,updated=os.date('%Y-%m-%d %H:%M')}
+  local build={model=v:getJBeamFilename(),config=c,stamp=stamp,updated=os.date('%Y-%m-%d %H:%M')}
+  if i~=1 then
+    local a=jsonReadFile(accountFile)
+    local key='slot'..i
+    local car=a.fleet and a.fleet[key]
+    if not car or car.model~=build.model then return nil end
+    build.paid=car.paid
+    a.fleet[key]=build
+    return commit(a) and i or nil
+  end
+  db.cars[i]=build
   if FS:fileExists(file) then jsonWriteFile('/settings/btsIndustrialGarage_previous.json',jsonReadFile(file),true) end
   jsonWriteFile(file,db,true)
   local check=read()
@@ -51,14 +117,21 @@ local function save(v,db)
   return i
 end
 local permit
-local function owned(i,car)
-  local a=jsonReadFile('/settings/btsIndustrialAccount.json')
-  local starter=a and a.schema==1 and a.starter
-  return car and starter and starter.slot==i and starter.model==car.model
+local function owned(i,db,a)
+  a=a or jsonReadFile(accountFile)
+  if not a or a.schema~=1 or not i then return end
+  if i==1 then
+    local car=db.cars[1]
+    if car and a.starter and a.starter.slot==1 and a.starter.model==car.model then return car end
+  else
+    local car=a.fleet and a.fleet['slot'..i]
+    local item=stock[i-1]
+    if car and item and item.slot==i and car.model==item.model then return car end
+  end
 end
 local function act(cmd,i,db)
   local v=getPlayerVehicle(0)
-  if cmd=='status' then return end
+  if cmd=='status' or cmd=='dealer' then return end
   if tycoonjobs_main and tycoonjobs_main.busy() and cmd~='gps' then
     return 'Finish or cancel your delivery first.'
   end
@@ -81,10 +154,10 @@ local function act(cmd,i,db)
   if not here(v) then return 'Return to Industrial HQ first.' end
   if v:getVelocity():length()>0.3 then return 'Stop first.' end
   local walking=gameplay_walk.isWalking()
+  if cmd=='buy' or cmd=='sell' then return trade(cmd,i) end
   if cmd=='spawn' then
-    local car=db.cars[i]
-    if not car then return 'No vehicle in that slot.' end
-    if not owned(i,car) then return 'Only owned vehicles can be spawned.' end
+    local car=owned(i,db)
+    if not car then return 'Only owned vehicles can be spawned.' end
     if live(i) then return 'Already out. Store it before spawning again.' end
     if not clearance() then return 'Move vehicles at least 12 m from the bay or store them.' end
     if walking and v:getPosition():distance(bay)<7 then return 'Walk at least 7 m away from the bay first.' end
@@ -104,7 +177,8 @@ local function act(cmd,i,db)
     if other~=id then return 'Detach the trailer first.' end
   end
   local n=slot(id)
-  if not n or not owned(n,db.cars[n]) or db.cars[n].model~=v:getJBeamFilename() then return 'Use the vehicle retrieved from Industrial HQ.' end
+  local car=n and owned(n,db)
+  if not car or car.model~=v:getJBeamFilename() then return 'Use the vehicle retrieved from Industrial HQ.' end
   if cmd=='repair' then
     v:requestReset()
     v:resetBrokenFlexMesh()
@@ -136,7 +210,7 @@ local function setup(cmd,i)
     if id~=i then return {message='Detach trailers first.'} end
   end
   local db=read()
-  if not db or not owned(1,db.cars[1]) then return {message='Starter truck unavailable. HQ unchanged.'} end
+  if not db or not owned(1,db) then return {message='Starter truck unavailable. HQ unchanged.'} end
   local function xyz(d) return {x=d.x,y=d.y,z=d.z} end
   local f=v:getDirectionVector()
   local up=v:getDirectionVectorUp()
@@ -156,7 +230,8 @@ function M.ownsCurrent(v)
   local i=slot(v:getID())
   if not i then return false end
   local db=read()
-  return db and owned(i,db.cars[i]) and db.cars[i].model==v:getJBeamFilename()
+  local car=db and owned(i,db)
+  return car and car.model==v:getJBeamFilename()
 end
 function M.enabled() return active() end
 local function menu(cmd,i)
@@ -179,9 +254,20 @@ local function menu(cmd,i)
     res.starter=account.starter
   end
   if v and not gameplay_walk.isWalking() then res.model=v:getJBeamFilename() res.id=v:getID() res.managed=slot(res.id)~=nil end
-  for n,car in ipairs((read() or db).cars) do
-    if owned(n,car) then res.cars[#res.cars+1]={slot=n,model=car.model,updated=car.updated,away=live(n)~=nil} end
+  db=read() or db
+  res.catalog={}
+  local function list(n,item)
+    local car=owned(n,db,account)
+    local away=live(n)~=nil
+    if car then
+      res.cars[#res.cars+1]={slot=n,model=car.model,name=item and item.name or 'D15 (starter)',updated=car.updated,away=away}
+    end
+    if item then
+      res.catalog[#res.catalog+1]={slot=n,name=item.name,price=item.price,offer=car and resale(car),away=away}
+    end
   end
+  list(1)
+  for _,item in ipairs(stock) do list(item.slot,item) end
   return res
 end
 function M.menu(cmd,i)

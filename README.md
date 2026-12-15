@@ -1,10 +1,10 @@
 # BTS Industrial Tycoon
 
-**v0.1.0-alpha.1 · Experimental prerelease**
+**v0.1.0-alpha.2 · Compatible with BeamNG.drive 0.41 · Experimental prerelease**
 
-[Download the installable mod ZIP](https://github.com/briandraganski/BTS-Industrial-Tycoon/releases/download/v0.1.0-alpha.1/BTS_IndustrialTycoon.zip) · [Release notes](https://github.com/briandraganski/BTS-Industrial-Tycoon/releases/tag/v0.1.0-alpha.1)
+[Download the installable mod ZIP](https://github.com/briandraganski/BTS-Industrial-Tycoon/releases/download/v0.1.0-alpha.2/BTS_IndustrialTycoon.zip) · [Release notes](https://github.com/briandraganski/BTS-Industrial-Tycoon/releases/tag/v0.1.0-alpha.2)
 
-HQ placement was verified in BeamNG.drive 0.40.6. The full playthrough is **untested in-game**. On-foot startup, vehicle retrieval, deliveries, payments and progression have only been tested in simulations. Back up existing Industrial Tycoon settings before trying this build.
+On BeamNG.drive 0.41.0.0 (build 332972), the HQ computer loaded, on-foot arrival worked and a D15 4WD purchase was saved. Resale and failure recovery were tested in simulations. Full progression remains unverified in-game. To upgrade, back up settings/btsIndustrial*.json and replace the previous mod ZIP with the new one while the game is closed.
 
 This is a single-player mod for Industrial Site Freeroam. Build a small freight business with a stock Gavril D15 automatic and $5,000. The mod uses its own account, vehicle storage, HQ and job board. No third-party mods are required.
 
@@ -26,11 +26,17 @@ The factory, port, docks, tank farm and container yard use named spawn points in
 
 Payouts round down to whole dollars. Both load types are virtual. The truck must stop at the destination. The garage and quick travel are unavailable during a run. Cancel from the board without a fee. Active contracts end on map exit. Earned funds, XP and completed deliveries persist.
 
+### Dealership
+
+Open Pause → Industrial HQ Computer → Dealership. Stop within 65 m of HQ and finish or cancel deliveries before trading. Confirm a purchase, then return to the garage to spawn it. Choose one of each configuration, subject to available cash. The D15 4WD costs $4,500, H15 Vanster $8,500, MD70 Box Truck $22,000 and T82 $45,000. All use the existing virtual freight system. No trailer or payout bonuses are included.
+
+Store a purchased vehicle before selling it. Confirming a sale deletes its build and credits 70% of its original price. The free starter stays available.
+
 After HQ setup, ordinary vehicle selection is restricted on this map. The garage can save a build, store it, reset it for free and return it to the bay. Fuel and damage are not persisted. This prototype is separate from native Career Mode.
 
 ## Profile and development
 
-Back up the btsIndustrial*.json files in the active user settings folder before resetting. The Account file contains the ledger and progression. Garage contains the vehicle builds. Home contains the HQ pose. With the game closed, moving only the Home file out of settings lets you choose a new location.
+Back up the btsIndustrial*.json files in the active user settings folder before resetting. The Account file contains the ledger, progression and purchased builds. Garage contains the starter build. Home contains the HQ pose. With the game closed, moving only the Home file out of settings lets you choose a new location.
 
 Use Python 3.11 or 3.12 and Node.js 22 or newer. From this folder run
 

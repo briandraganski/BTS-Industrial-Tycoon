@@ -1,4 +1,4 @@
-let notice,root,panel,timer,pending,version=0
+let balance,notice,root,panel,timer,pending,version=0
 function clear(){
   version++
   root?.remove()
@@ -35,7 +35,7 @@ function send(action,id=0){
       link.href='/ui/ui-vue/mods/btsindustrial/garage.css'
       const dock=add(root,'aside','')
       add(dock,'small','INDUSTRIAL TYCOON ACCOUNT')
-      add(dock,'b',funds)
+      balance=add(dock,'b',funds)
       if(d.setup){
         notice=add(dock,'output','Park on flat ground facing your preferred spawn direction. Leave 8 m clear to the east.')
         const set=add(dock,'button','Set HQ Here',()=>{
@@ -49,13 +49,15 @@ function send(action,id=0){
       notice=add(dock,'output','')
       return
     }
+    balance.textContent=funds
+    const dealer=['dealer','buy','sell'].includes(action)
     panel?.remove()
     panel=add(root,'section','')
     const box=add(panel,'article','')
     const close=()=>{panel.remove();panel=null}
     add(box,'button','Close',close).className='exit'
-    add(box,'small','INDUSTRIAL TYCOON   /   HOME GARAGE')
-    add(box,'h2','Home garage')
+    add(box,'small','INDUSTRIAL TYCOON   /   HQ COMPUTER')
+    add(box,'h2',dealer?'Dealership':'Home garage')
     add(box,'div','Industrial account').appendChild(Object.assign(document.createElement('strong'),{textContent:funds}))
     if(d.message)add(box,'strong',d.message)
     const btn=(label,cmd,id,confirm)=>{
@@ -65,6 +67,28 @@ function send(action,id=0){
       })
       return b
     }
+    if(dealer){
+      btn('Back to garage','status')
+      add(box,'p','One of each model. Store before selling. Resale pays 70% of the purchase price and removes the saved build. Your starter stays with you.')
+      const money=c=>'$'+(c/100).toLocaleString('en-US')
+      for(const item of Object.values(d.catalog||{})){
+        const sell=Number.isFinite(item.offer)
+        const price=sell?item.offer:item.price
+        const row=add(box,'div',item.name+'  /  '+money(price))
+        if(!d.near)add(row,'small','Return to HQ')
+        else if(sell&&item.away)add(row,'small','Store first')
+        else if(!sell&&price>d.balanceCents)add(row,'small',money(price-d.balanceCents)+' short')
+        else {
+          const verb=sell?'Sell':'Buy'
+          const button=add(row,'button',verb,()=>{
+            button.textContent='Confirm '+verb.toLowerCase()+' '+money(price)
+            button.onclick=()=>send(sell?'sell':'buy',item.slot)
+          })
+        }
+      }
+      return
+    }
+    btn('Dealership','dealer')
     if(!d.near){
       add(box,'p','Garage access within 65 m. Distance: '+(d.distance??'?')+' m')
       btn('Route to Industrial HQ','gps')
@@ -82,8 +106,7 @@ function send(action,id=0){
     add(box,'h3','Vehicle storage  /  '+cars.length)
     if(!cars.length)add(box,'p','No owned vehicles found. Check the Industrial account and garage files.')
     for(const car of cars){
-      const owned=d.starter?.slot===car.slot && d.starter.model===car.model
-      const row=add(box,'div','#'+car.slot+'   '+(owned?'D15 (owned)':car.model)+'   /   '+car.updated)
+      const row=add(box,'div','#'+car.slot+'   '+(car.name||car.model)+'   /   '+car.updated)
       if(car.away)add(row,'small','OUT')
       else if(d.near)add(row,'button','Spawn',()=>send('spawn',car.slot))
     }

@@ -103,3 +103,51 @@ with zipfile.ZipFile(out) as z:
  r.execute(start)
  r.execute("assert(files[account].xp==45 and #files[account].ledger==5)")
  print('PASS packaged startup, HQ, D15, map pins, cancellation, progression, payment retry, reload and map isolation')
+
+ r.execute("""
+ mapName='industrial'
+ local f=btsindustrial_garage.menu
+ local exists=FS.fileExists
+ FS.fileExists=function(self,path)return path:find('^/vehicles/') or exists(self,path) end
+ pos=vec3(0,0,0)
+ local start=files[account].balanceCents
+ assert(f('buy',3).message:find('Insufficient'))
+ assert(f('sell',1).balanceCents==start)
+ speed=2 assert(f('buy',2).balanceCents==start) speed=0
+ fail=true assert(f('buy',2).balanceCents==start) fail=false
+ assert(#f('buy',2).cars==2)
+ assert(f('buy',2).balanceCents==start-450000)
+ files[account].testStart=start
+ """)
+ r.execute(start)
+ r.execute("""
+ local g=btsindustrial_garage
+ local f=g.menu
+ local start=files[account].testStart
+ assert(f('dealer').catalog[1].offer==315000)
+ core_vehicles.spawnNewVehicle=function(model,opt)
+   assert(model=='pickup' and opt.config=='vehicles/pickup/d15_4wd_A.pc')
+   return player
+ end
+ assert(f('spawn',2).managed and g.ownsCurrent(player))
+ assert(f('sell',2).message:find('Store'))
+ core_trailerRespawn={getVehicleTrain=function()return {} end}
+ core_vehicle_manager={getVehicleData=function()return {config={parts={engine='test'}}} end}
+ gameplay_walk.setWalkingMode=function()walking=true return true end
+ player.delete=function()end
+ local old=getPlayerVehicle
+ getPlayerVehicle=function()if walking then return nil end return old() end
+ assert(f('store',1).message:find('Stored'))
+ walking=false
+ """)
+ r.execute(start)
+ r.execute("""
+ local f=btsindustrial_garage.menu
+ assert(files[account].fleet.slot2.config.parts.engine=='test')
+ local start=files[account].testStart
+ fail=true assert(#f('sell',2).cars==2) fail=false
+ assert(#f('sell',2).cars==1 and f('sell',2).balanceCents==start-135000)
+ assert(#files[account].ledger==7 and files[account].xp==45)
+ assert(f('spawn',2).message:find('owned'))
+ """)
+ print('PASS dealership transactions, save failure, reload, stored build, resale and duplicate guards')
